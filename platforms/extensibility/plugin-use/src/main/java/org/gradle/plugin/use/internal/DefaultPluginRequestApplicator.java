@@ -18,8 +18,9 @@ package org.gradle.plugin.use.internal;
 
 import org.gradle.api.GradleException;
 import org.gradle.api.artifacts.Dependency;
+import org.gradle.api.artifacts.ModuleIdentifier;
+import org.gradle.api.artifacts.dsl.ComponentModuleMetadataHandler;
 import org.gradle.api.internal.initialization.ClassLoaderScope;
-import org.gradle.api.internal.initialization.MutableClassLoaderScope;
 import org.gradle.api.internal.initialization.ScriptHandlerInternal;
 import org.gradle.api.internal.plugins.ClassloaderBackedPluginDescriptorLocator;
 import org.gradle.api.internal.plugins.PluginDescriptorLocator;
@@ -28,13 +29,13 @@ import org.gradle.api.internal.plugins.PluginManagerInternal;
 import org.gradle.api.internal.plugins.PluginRegistry;
 import org.gradle.api.plugins.InvalidPluginException;
 import org.gradle.api.plugins.UnknownPluginException;
+import org.gradle.internal.Pair;
 import org.gradle.internal.event.ListenerManager;
 import org.gradle.internal.exceptions.LocationAwareException;
 import org.gradle.plugin.management.internal.PluginRequestInternal;
 import org.gradle.plugin.management.internal.PluginRequests;
 import org.gradle.plugin.management.internal.PluginResolutionStrategyInternal;
 import org.gradle.plugin.use.PluginId;
-import org.gradle.plugin.use.resolve.internal.AlreadyOnClasspathIgnoringPluginResolver;
 import org.gradle.plugin.use.resolve.internal.AlreadyOnClasspathPluginResolver;
 import org.gradle.plugin.use.resolve.internal.PluginArtifactRepositories;
 import org.gradle.plugin.use.resolve.internal.PluginArtifactRepositoriesProvider;
@@ -80,8 +81,8 @@ public class DefaultPluginRequestApplicator implements PluginRequestApplicator {
     }
 
     @Override
-    public void applyPlugins(PluginRequests requests, PluginRequests autoAppliedPlugins, final ScriptHandlerInternal scriptHandler, @Nullable final PluginManagerInternal target, final ClassLoaderScope classLoaderScope) {
-        if (target == null || noPluginsApplied(requests, autoAppliedPlugins)) {
+    public void applyPlugins(PluginRequests requests, final ScriptHandlerInternal scriptHandler, @Nullable final PluginManagerInternal target, final ClassLoaderScope classLoaderScope) {
+        if (target == null || requests.isEmpty()) {
             classLoaderScope.export(scriptHandler.getInstrumentedScriptClassPath());
             classLoaderScope.lock();
             return;
@@ -91,52 +92,13 @@ public class DefaultPluginRequestApplicator implements PluginRequestApplicator {
         resolveContext.applyRepositoriesTo(scriptHandler.getRepositories());
 
         List<ApplyAction> pluginApplyActions = new ArrayList<>();
-
-        PluginResolver pluginResolver = wrapInAlreadyInClasspathResolver(classLoaderScope, resolveContext);
-
-        if (!requests.isEmpty()) {
-            resolvePluginsAndBuildClasspath(requests, scriptHandler, classLoaderScope, pluginResolver, pluginApplyActions);
-        }
-        classLoaderScope.lock();
-
-        if (!autoAppliedPlugins.isEmpty()) {
-            PluginResolver alreadyOnClasspathIgnoringPluginResolver =
-                new AlreadyOnClasspathIgnoringPluginResolver(
-                    pluginResolver,
-                    new ClassloaderBackedPluginDescriptorLocator(scriptHandler.getClassLoader())
-                );
-
-            // Reset class loader & script handler since we are re-resolving classpath
-            MutableClassLoaderScope mutableClassLoaderScope = classLoaderScope.asMutable("-plugins");
-            scriptHandler.dropResolvedClassPath();
-
-            resolvePluginsAndBuildClasspath(autoAppliedPlugins, scriptHandler, mutableClassLoaderScope, alreadyOnClasspathIgnoringPluginResolver, pluginApplyActions);
-        }
-        classLoaderScope.lock();
-
-        // Apply the plugins
-        pluginApplyActions.forEach(action -> action.apply(target));
-    }
-
-    private void resolvePluginsAndBuildClasspath(
-        PluginRequests requests,
-        ScriptHandlerInternal scriptHandler,
-        ClassLoaderScope classLoaderScope,
-        PluginResolver pluginResolver,
-        List<ApplyAction> pluginApplyActions
-    ) {
-        boolean resolvedPlugin = false;
         PluginDependencyVisitor dependencyVisitor = new PluginDependencyVisitor();
+
+        // Resolve the plugin requests
+        PluginResolver pluginResolver = wrapInAlreadyInClasspathResolver(classLoaderScope, resolveContext);
         for (PluginRequestInternal originalRequest : requests) {
             PluginRequestInternal request = pluginResolutionStrategy.applyTo(originalRequest);
-
-            Result result = resolveToFoundResult(pluginResolver, request);
-            if (result.alreadyApplied) {
-                continue;
-            }
-
-            resolvedPlugin = true;
-            PluginResolution resolved = result.found;
+            PluginResolution resolved = resolveToFoundResult(pluginResolver, request);
 
             resolved.visitDependencies(dependencyVisitor);
 
@@ -154,12 +116,22 @@ public class DefaultPluginRequestApplicator implements PluginRequestApplicator {
             }
         }
 
-        // Only re-define the classpath if we resolved a new plugin, otherwise we break caching.
-        if (resolvedPlugin) {
-            dependencyVisitor.getAdditionalDependencies().forEach(scriptHandler::addScriptClassPathDependency);
-            classLoaderScope.export(scriptHandler.getInstrumentedScriptClassPath());
-            dependencyVisitor.getAdditionalClassloaders().forEach(classLoaderScope::export);
+        // Configure the resolution
+        dependencyVisitor.getAdditionalDependencies().forEach(scriptHandler::addScriptClassPathDependency);
+        if (!dependencyVisitor.getReplacements().isEmpty()) {
+            ComponentModuleMetadataHandler modules = scriptHandler.getDependencies().getModules();
+            for (Pair<ModuleIdentifier, ModuleIdentifier> sub : dependencyVisitor.getReplacements()) {
+                modules.module(sub.getLeft(), details -> details.replacedBy(sub.getRight()));
+            }
         }
+
+        // Perform resolution & configure the classloader
+        classLoaderScope.export(scriptHandler.getInstrumentedScriptClassPath());
+        dependencyVisitor.getAdditionalClassloaders().forEach(classLoaderScope::export);
+        classLoaderScope.lock();
+
+        // Apply the plugins
+        pluginApplyActions.forEach(action -> action.apply(target));
     }
 
     private PluginResolver wrapInAlreadyInClasspathResolver(ClassLoaderScope classLoaderScope, PluginArtifactRepositories resolveContext) {
@@ -197,10 +169,6 @@ public class DefaultPluginRequestApplicator implements PluginRequestApplicator {
         }
     }
 
-    private static boolean noPluginsApplied(PluginRequests requests, PluginRequests autoAppliedPlugins) {
-        return requests.isEmpty() && autoAppliedPlugins.isEmpty();
-    }
-
     private static InvalidPluginException couldNotApply(PluginRequestInternal request, PluginId id, UnknownPluginException cause) {
         return new InvalidPluginException(
             String.format(
@@ -215,7 +183,7 @@ public class DefaultPluginRequestApplicator implements PluginRequestApplicator {
         return new InvalidPluginException(String.format("An exception occurred applying plugin request %s", request.getDisplayName()), e);
     }
 
-    private static Result resolveToFoundResult(PluginResolver effectivePluginResolver, PluginRequestInternal request) {
+    private static PluginResolution resolveToFoundResult(PluginResolver effectivePluginResolver, PluginRequestInternal request) {
         Result result = new Result();
         try {
             effectivePluginResolver.resolve(request, result);
@@ -231,7 +199,7 @@ public class DefaultPluginRequestApplicator implements PluginRequestApplicator {
             throw new LocationAwareException(exception, request.getScriptDisplayName(), request.getLineNumber());
         }
 
-        return result;
+        return result.found;
     }
 
     private static String buildNotFoundMessage(PluginRequestInternal pluginRequest, Result result) {
@@ -268,7 +236,6 @@ public class DefaultPluginRequestApplicator implements PluginRequestApplicator {
     private static class Result implements PluginResolutionResult {
         private final List<NotFound> notFoundList = new LinkedList<>();
         private PluginResolution found;
-        private boolean alreadyApplied;
 
         @Override
         public void notFound(String sourceDescription, String notFoundMessage) {
@@ -286,18 +253,14 @@ public class DefaultPluginRequestApplicator implements PluginRequestApplicator {
         }
 
         @Override
-        public void alreadyApplied() {
-            alreadyApplied = true;
-        }
-
-        @Override
         public boolean isFound() {
-            return alreadyApplied || found != null;
+            return found != null;
         }
     }
 
     private static class PluginDependencyVisitor implements PluginResolveContext {
         private List<Dependency> additionalDependencies;
+        private List<Pair<ModuleIdentifier, ModuleIdentifier>> replacements;
         private List<ClassLoader> additionalClassloaders;
 
         @Override
@@ -306,6 +269,14 @@ public class DefaultPluginRequestApplicator implements PluginRequestApplicator {
                 additionalDependencies = new ArrayList<>();
             }
             additionalDependencies.add(dependency);
+        }
+
+        @Override
+        public void visitReplacement(ModuleIdentifier original, ModuleIdentifier replacement) {
+            if (replacements == null) {
+                replacements = new ArrayList<>();
+            }
+            replacements.add(Pair.of(original, replacement));
         }
 
         @Override
@@ -321,6 +292,13 @@ public class DefaultPluginRequestApplicator implements PluginRequestApplicator {
                 return Collections.emptyList();
             }
             return additionalDependencies;
+        }
+
+        public List<Pair<ModuleIdentifier, ModuleIdentifier>> getReplacements() {
+            if (replacements == null) {
+                return Collections.emptyList();
+            }
+            return replacements;
         }
 
         public List<ClassLoader> getAdditionalClassloaders() {

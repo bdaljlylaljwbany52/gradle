@@ -17,6 +17,7 @@
 package org.gradle.plugin.use.resolve.internal;
 
 import org.gradle.api.artifacts.Dependency;
+import org.gradle.api.artifacts.ModuleIdentifier;
 
 /**
  * Collects dependencies required to apply plugins.
@@ -27,6 +28,11 @@ public interface PluginResolveContext {
      * Provide a dependency that will be resolved as part of the script classpath.
      */
     void visitDependency(Dependency dependency);
+
+    /**
+     * Visit a module replacement that will be applied to the script classpath resolution.
+     */
+    void visitReplacement(ModuleIdentifier original, ModuleIdentifier replacement);
 
     /**
      * Provide a classloader that will be included as part of the script classpath.
