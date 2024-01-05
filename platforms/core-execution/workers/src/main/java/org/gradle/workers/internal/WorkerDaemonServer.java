@@ -208,7 +208,7 @@ public class WorkerDaemonServer implements RequestHandler<TransportableActionExe
                 .withObjectFactory(objectFactory)
                 .build();
         }
-        
+
         protected DefaultResourceHandler.Factory createResourceHandlerFactory() {
             // We use a dummy implementation of this as creating a real resource handler would require us to add
             // an additional jar to the worker runtime startup and a resource handler isn't actually needed in
