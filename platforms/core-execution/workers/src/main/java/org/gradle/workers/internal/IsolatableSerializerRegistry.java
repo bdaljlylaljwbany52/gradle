@@ -30,12 +30,12 @@ import org.gradle.internal.serialize.DefaultSerializerRegistry;
 import org.gradle.internal.serialize.Encoder;
 import org.gradle.internal.serialize.Serializer;
 import org.gradle.internal.snapshot.impl.AbstractIsolatedMap;
+import org.gradle.internal.snapshot.impl.ArrayOfPrimitiveValueSnapshot;
 import org.gradle.internal.snapshot.impl.AttributeDefinitionSnapshot;
 import org.gradle.internal.snapshot.impl.BooleanValueSnapshot;
 import org.gradle.internal.snapshot.impl.FileValueSnapshot;
 import org.gradle.internal.snapshot.impl.IntegerValueSnapshot;
 import org.gradle.internal.snapshot.impl.IsolatedArray;
-import org.gradle.internal.snapshot.impl.IsolatedArrayOfPrimitive;
 import org.gradle.internal.snapshot.impl.IsolatedEnumValueSnapshot;
 import org.gradle.internal.snapshot.impl.IsolatedImmutableManagedValue;
 import org.gradle.internal.snapshot.impl.IsolatedJavaSerializedValueSnapshot;
@@ -102,7 +102,7 @@ public class IsolatableSerializerRegistry extends DefaultSerializerRegistry {
         new IsolatedListSerializer(),
         new IsolatedSetSerializer(),
         new IsolatedPropertiesSerializer(),
-        new IsolatedPrimitiveArraySerializer()
+        new IsolatedArrayOfPrimitiveSerializer()
     };
 
     private final ClassLoaderHierarchyHasher classLoaderHierarchyHasher;
@@ -607,21 +607,21 @@ public class IsolatableSerializerRegistry extends DefaultSerializerRegistry {
     }
 
     @NonNullApi
-    private static class IsolatedPrimitiveArraySerializer extends IsolatableSerializer<IsolatedArrayOfPrimitive> {
+    private static class IsolatedArrayOfPrimitiveSerializer extends IsolatableSerializer<ArrayOfPrimitiveValueSnapshot> {
 
         @Override
-        protected void serialize(Encoder encoder, IsolatedArrayOfPrimitive value) throws Exception {
+        protected void serialize(Encoder encoder, ArrayOfPrimitiveValueSnapshot value) throws Exception {
             value.encode(encoder);
         }
 
         @Override
-        protected IsolatedArrayOfPrimitive deserialize(Decoder decoder) throws Exception {
-            return IsolatedArrayOfPrimitive.decode(decoder);
+        protected ArrayOfPrimitiveValueSnapshot deserialize(Decoder decoder) throws Exception {
+            return ArrayOfPrimitiveValueSnapshot.decode(decoder);
         }
 
         @Override
-        public Class<IsolatedArrayOfPrimitive> getIsolatableClass() {
-            return IsolatedArrayOfPrimitive.class;
+        public Class<ArrayOfPrimitiveValueSnapshot> getIsolatableClass() {
+            return ArrayOfPrimitiveValueSnapshot.class;
         }
 
         @Override

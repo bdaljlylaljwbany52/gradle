@@ -33,23 +33,23 @@ import static org.gradle.internal.snapshot.impl.AbstractValueProcessor.javaSeria
 import static org.gradle.internal.snapshot.impl.JavaSerializedValueSnapshot.javaDeserialized;
 
 @NonNullApi
-public class IsolatedArrayOfPrimitive implements ValueSnapshot, Isolatable<Object> {
+public class ArrayOfPrimitiveValueSnapshot implements ValueSnapshot, Isolatable<Object> {
     private final PrimitiveType primitiveType;
     private final Object array;
 
-    public IsolatedArrayOfPrimitive(Object array) {
+    public ArrayOfPrimitiveValueSnapshot(Object array) {
         this(PrimitiveType.of(array.getClass()), array);
     }
 
-    private IsolatedArrayOfPrimitive(PrimitiveType primitiveType, Object array) {
+    private ArrayOfPrimitiveValueSnapshot(PrimitiveType primitiveType, Object array) {
         this.primitiveType = primitiveType;
         this.array = array;
     }
 
-    public static IsolatedArrayOfPrimitive decode(Decoder decoder) throws IOException {
+    public static ArrayOfPrimitiveValueSnapshot decode(Decoder decoder) throws IOException {
         byte primitiveTypeCode = decoder.readByte();
         byte[] bytes = readLengthPrefixedByteArray(decoder);
-        return IsolatedArrayOfPrimitive.fromByteArray(primitiveTypeCode, bytes);
+        return ArrayOfPrimitiveValueSnapshot.fromByteArray(primitiveTypeCode, bytes);
     }
 
     public void encode(Encoder encoder) throws IOException {
@@ -70,7 +70,7 @@ public class IsolatedArrayOfPrimitive implements ValueSnapshot, Isolatable<Objec
         if (obj == null || obj.getClass() != getClass()) {
             return false;
         }
-        IsolatedArrayOfPrimitive other = (IsolatedArrayOfPrimitive) obj;
+        ArrayOfPrimitiveValueSnapshot other = (ArrayOfPrimitiveValueSnapshot) obj;
         return primitiveType == other.primitiveType
             && primitiveType.equals(array, other.array);
     }
@@ -136,9 +136,9 @@ public class IsolatedArrayOfPrimitive implements ValueSnapshot, Isolatable<Objec
         }
     }
 
-    private static IsolatedArrayOfPrimitive fromByteArray(byte primitiveTypeCode, byte[] bytes) {
+    private static ArrayOfPrimitiveValueSnapshot fromByteArray(byte primitiveTypeCode, byte[] bytes) {
         PrimitiveType primitiveType = PrimitiveType.fromOrdinal(primitiveTypeCode);
-        return new IsolatedArrayOfPrimitive(primitiveType, fromByteArray(bytes, primitiveType));
+        return new ArrayOfPrimitiveValueSnapshot(primitiveType, fromByteArray(bytes, primitiveType));
     }
 
     /**

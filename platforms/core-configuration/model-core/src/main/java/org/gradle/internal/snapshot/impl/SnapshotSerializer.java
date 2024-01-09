@@ -259,9 +259,9 @@ public class SnapshotSerializer extends AbstractSerializer<ValueSnapshot> {
             ManagedValueSnapshot managedTypeSnapshot = (ManagedValueSnapshot) snapshot;
             encoder.writeString(managedTypeSnapshot.getClassName());
             write(encoder, managedTypeSnapshot.getState());
-        } else if (snapshot instanceof IsolatedArrayOfPrimitive) {
+        } else if (snapshot instanceof ArrayOfPrimitiveValueSnapshot) {
             encoder.writeSmallInt(ARRAY_OF_PRIMITIVE_SNAPSHOT);
-            IsolatedArrayOfPrimitive arrayOfPrimitiveSnapshot = (IsolatedArrayOfPrimitive) snapshot;
+            ArrayOfPrimitiveValueSnapshot arrayOfPrimitiveSnapshot = (ArrayOfPrimitiveValueSnapshot) snapshot;
             arrayOfPrimitiveSnapshot.encode(encoder);
         } else {
             throw new IllegalArgumentException("Don't know how to serialize a value of type " + snapshot.getClass().getSimpleName());

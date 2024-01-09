@@ -159,7 +159,7 @@ public class DefaultValueSnapshotter extends AbstractValueProcessor implements V
 
         @Override
         public ValueSnapshot primitiveArray(Object value) {
-            return new IsolatedArrayOfPrimitive(value);
+            return new ArrayOfPrimitiveValueSnapshot(value);
         }
 
         @Override
