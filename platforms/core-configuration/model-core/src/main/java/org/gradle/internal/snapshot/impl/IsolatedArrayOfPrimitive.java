@@ -19,16 +19,21 @@ package org.gradle.internal.snapshot.impl;
 import org.gradle.api.NonNullApi;
 import org.gradle.internal.hash.Hasher;
 import org.gradle.internal.isolation.Isolatable;
+import org.gradle.internal.serialize.Decoder;
+import org.gradle.internal.serialize.Encoder;
 import org.gradle.internal.snapshot.ValueSnapshot;
+import org.gradle.internal.snapshot.ValueSnapshotter;
 import org.gradle.internal.snapshot.ValueSnapshottingException;
 
 import javax.annotation.Nullable;
+import java.io.IOException;
+import java.util.Arrays;
 
 import static org.gradle.internal.snapshot.impl.AbstractValueProcessor.javaSerialized;
 import static org.gradle.internal.snapshot.impl.JavaSerializedValueSnapshot.javaDeserialized;
 
 @NonNullApi
-public class IsolatedArrayOfPrimitive implements Isolatable<Object> {
+public class IsolatedArrayOfPrimitive implements ValueSnapshot, Isolatable<Object> {
     private final PrimitiveType primitiveType;
     private final Object array;
 
@@ -41,26 +46,61 @@ public class IsolatedArrayOfPrimitive implements Isolatable<Object> {
         this.array = array;
     }
 
-    public static IsolatedArrayOfPrimitive fromByteArray(byte primitiveTypeCode, byte[] bytes) {
-        PrimitiveType primitiveType = PrimitiveType.fromOrdinal(primitiveTypeCode);
-        return new IsolatedArrayOfPrimitive(
-            primitiveType,
-            fromByteArray(bytes, primitiveType)
-        );
+    public static IsolatedArrayOfPrimitive decode(Decoder decoder) throws IOException {
+        byte primitiveTypeCode = decoder.readByte();
+        byte[] bytes = readLengthPrefixedByteArray(decoder);
+        return IsolatedArrayOfPrimitive.fromByteArray(primitiveTypeCode, bytes);
+    }
+
+    public void encode(Encoder encoder) throws IOException {
+        encoder.writeByte(getPrimitiveTypeCode());
+        writeLengthPrefixedByteArray(encoder, toByteArray());
+    }
+
+    @Override
+    public int hashCode() {
+        return primitiveType.hashCode(array);
+    }
+
+    @Override
+    public boolean equals(Object obj) {
+        if (obj == this) {
+            return true;
+        }
+        if (obj == null || obj.getClass() != getClass()) {
+            return false;
+        }
+        IsolatedArrayOfPrimitive other = (IsolatedArrayOfPrimitive) obj;
+        return primitiveType == other.primitiveType
+            && primitiveType.equals(array, other.array);
+    }
+
+    @Override
+    public String toString() {
+        return primitiveType.toString(array);
     }
 
     @Override
     public void appendToHasher(Hasher hasher) {
-        throw unsupportedOperation();
+        // TODO: when this would be needed?
+        throw new UnsupportedOperationException("This operation is not supported on primitive arrays of type: " + primitiveType.arrayType);
+    }
+
+    public ValueSnapshot snapshot(@Nullable Object value, ValueSnapshotter snapshotter) {
+        PrimitiveType valueType = PrimitiveType.maybeOfValue(value);
+        if (primitiveType == valueType && primitiveType.equals(array, value)) {
+            return this;
+        }
+        ValueSnapshot snapshot = snapshotter.snapshot(value);
+        if (snapshot.equals(this)) {
+            return this;
+        }
+        return snapshot;
     }
 
     @Override
     public ValueSnapshot asSnapshot() {
-        throw unsupportedOperation();
-    }
-
-    private UnsupportedOperationException unsupportedOperation() {
-        return new UnsupportedOperationException("This operation is not supported on primitive arrays of type: " + primitiveType.arrayType);
+        return this;
     }
 
     @Override
@@ -96,6 +136,11 @@ public class IsolatedArrayOfPrimitive implements Isolatable<Object> {
         }
     }
 
+    private static IsolatedArrayOfPrimitive fromByteArray(byte primitiveTypeCode, byte[] bytes) {
+        PrimitiveType primitiveType = PrimitiveType.fromOrdinal(primitiveTypeCode);
+        return new IsolatedArrayOfPrimitive(primitiveType, fromByteArray(bytes, primitiveType));
+    }
+
     /**
      * The primitive array type.
      * <br>
@@ -109,11 +154,41 @@ public class IsolatedArrayOfPrimitive implements Isolatable<Object> {
             public Object clone(Object array) {
                 return ((byte[]) array).clone();
             }
+
+            @Override
+            public boolean equals(Object x, Object y) {
+                return Arrays.equals((byte[]) x, (byte[]) y);
+            }
+
+            @Override
+            public int hashCode(Object array) {
+                return Arrays.hashCode((byte[]) array);
+            }
+
+            @Override
+            public String toString(Object array) {
+                return Arrays.toString((byte[]) array);
+            }
         },
         S(short[].class) {
             @Override
             public Object clone(Object array) {
                 return ((short[]) array).clone();
+            }
+
+            @Override
+            public boolean equals(Object x, Object y) {
+                return Arrays.equals((short[]) x, (short[]) y);
+            }
+
+            @Override
+            public int hashCode(Object array) {
+                return Arrays.hashCode((short[]) array);
+            }
+
+            @Override
+            public String toString(Object array) {
+                return Arrays.toString((short[]) array);
             }
         },
         I(int[].class) {
@@ -121,11 +196,41 @@ public class IsolatedArrayOfPrimitive implements Isolatable<Object> {
             public Object clone(Object array) {
                 return ((int[]) array).clone();
             }
+
+            @Override
+            public boolean equals(Object x, Object y) {
+                return Arrays.equals((int[]) x, (int[]) y);
+            }
+
+            @Override
+            public int hashCode(Object array) {
+                return Arrays.hashCode((int[]) array);
+            }
+
+            @Override
+            public String toString(Object array) {
+                return Arrays.toString((int[]) array);
+            }
         },
         J(long[].class) {
             @Override
             public Object clone(Object array) {
                 return ((long[]) array).clone();
+            }
+
+            @Override
+            public boolean equals(Object x, Object y) {
+                return Arrays.equals((long[]) x, (long[]) y);
+            }
+
+            @Override
+            public int hashCode(Object array) {
+                return Arrays.hashCode((long[]) array);
+            }
+
+            @Override
+            public String toString(Object array) {
+                return Arrays.toString((long[]) array);
             }
         },
         F(float[].class) {
@@ -133,11 +238,41 @@ public class IsolatedArrayOfPrimitive implements Isolatable<Object> {
             public Object clone(Object array) {
                 return ((float[]) array).clone();
             }
+
+            @Override
+            public boolean equals(Object x, Object y) {
+                return Arrays.equals((float[]) x, (float[]) y);
+            }
+
+            @Override
+            public int hashCode(Object array) {
+                return Arrays.hashCode((float[]) array);
+            }
+
+            @Override
+            public String toString(Object array) {
+                return Arrays.toString((float[]) array);
+            }
         },
         D(double[].class) {
             @Override
             public Object clone(Object array) {
                 return ((double[]) array).clone();
+            }
+
+            @Override
+            public boolean equals(Object x, Object y) {
+                return Arrays.equals((double[]) x, (double[]) y);
+            }
+
+            @Override
+            public int hashCode(Object array) {
+                return Arrays.hashCode((double[]) array);
+            }
+
+            @Override
+            public String toString(Object array) {
+                return Arrays.toString((double[]) array);
             }
         },
         C(char[].class) {
@@ -145,11 +280,41 @@ public class IsolatedArrayOfPrimitive implements Isolatable<Object> {
             public Object clone(Object array) {
                 return ((char[]) array).clone();
             }
+
+            @Override
+            public boolean equals(Object x, Object y) {
+                return Arrays.equals((char[]) x, (char[]) y);
+            }
+
+            @Override
+            public int hashCode(Object array) {
+                return Arrays.hashCode((char[]) array);
+            }
+
+            @Override
+            public String toString(Object array) {
+                return Arrays.toString((char[]) array);
+            }
         },
         Z(boolean[].class) {
             @Override
             public Object clone(Object array) {
                 return ((boolean[]) array).clone();
+            }
+
+            @Override
+            public boolean equals(Object x, Object y) {
+                return Arrays.equals((boolean[]) x, (boolean[]) y);
+            }
+
+            @Override
+            public int hashCode(Object array) {
+                return Arrays.hashCode((boolean[]) array);
+            }
+
+            @Override
+            public String toString(Object array) {
+                return Arrays.toString((boolean[]) array);
             }
         };
 
@@ -161,13 +326,33 @@ public class IsolatedArrayOfPrimitive implements Isolatable<Object> {
 
         public abstract Object clone(Object array);
 
+        public abstract boolean equals(Object x, Object y);
+
+        public abstract int hashCode(Object array);
+
+        public abstract String toString(Object array);
+
         public static PrimitiveType of(Class<?> arrayType) {
+            PrimitiveType primitiveType = maybeOf(arrayType);
+            if (primitiveType == null) {
+                throw new ValueSnapshottingException("Unsupported primitive array type: " + arrayType);
+            }
+            return primitiveType;
+        }
+
+        @Nullable
+        public static PrimitiveType maybeOfValue(@Nullable Object value) {
+            return value != null ? maybeOf(value.getClass()) : null;
+        }
+
+        @Nullable
+        private static PrimitiveType maybeOf(Class<?> arrayType) {
             for (PrimitiveType primitiveType : values()) {
                 if (primitiveType.arrayType == arrayType) {
                     return primitiveType;
                 }
             }
-            throw new ValueSnapshottingException("Unsupported primitive array type: " + arrayType);
+            return null;
         }
 
         public static PrimitiveType fromOrdinal(byte ordinal) {
@@ -175,5 +360,17 @@ public class IsolatedArrayOfPrimitive implements Isolatable<Object> {
             assert ordinal >= 0 && ordinal < primitiveTypes.length;
             return primitiveTypes[ordinal];
         }
+    }
+
+    private static byte[] readLengthPrefixedByteArray(Decoder decoder) throws IOException {
+        int length = decoder.readInt();
+        byte[] bytes = new byte[length];
+        decoder.readBytes(bytes);
+        return bytes;
+    }
+
+    private static void writeLengthPrefixedByteArray(Encoder encoder, byte[] bytes) throws IOException {
+        encoder.writeInt(bytes.length);
+        encoder.writeBytes(bytes);
     }
 }

@@ -53,7 +53,6 @@ import org.gradle.internal.state.Managed;
 import org.gradle.internal.state.ManagedFactory;
 import org.gradle.internal.state.ManagedFactoryRegistry;
 
-import java.io.IOException;
 import java.lang.reflect.Array;
 import java.util.Collection;
 import java.util.List;
@@ -609,17 +608,15 @@ public class IsolatableSerializerRegistry extends DefaultSerializerRegistry {
 
     @NonNullApi
     private static class IsolatedPrimitiveArraySerializer extends IsolatableSerializer<IsolatedArrayOfPrimitive> {
+
         @Override
         protected void serialize(Encoder encoder, IsolatedArrayOfPrimitive value) throws Exception {
-            encoder.writeByte(value.getPrimitiveTypeCode());
-            writeLengthPrefixedByteArray(encoder, value.toByteArray());
+            value.encode(encoder);
         }
 
         @Override
         protected IsolatedArrayOfPrimitive deserialize(Decoder decoder) throws Exception {
-            byte primitiveTypeCode = decoder.readByte();
-            byte[] bytes = readLengthPrefixedByteArray(decoder);
-            return IsolatedArrayOfPrimitive.fromByteArray(primitiveTypeCode, bytes);
+            return IsolatedArrayOfPrimitive.decode(decoder);
         }
 
         @Override
@@ -631,20 +628,7 @@ public class IsolatableSerializerRegistry extends DefaultSerializerRegistry {
         public byte getSerializerIndex() {
             return ISOLATED_ARRAY_OF_PRIMITIVE;
         }
-
-        private static byte[] readLengthPrefixedByteArray(Decoder decoder) throws IOException {
-            int length = decoder.readInt();
-            byte[] bytes = new byte[length];
-            decoder.readBytes(bytes);
-            return bytes;
-        }
-
-        private static void writeLengthPrefixedByteArray(Encoder encoder, byte[] bytes) throws IOException {
-            encoder.writeInt(bytes.length);
-            encoder.writeBytes(bytes);
-        }
     }
-
 
     private class IsolatedArraySerializer extends IsolatableSerializer<IsolatedArray> {
 
